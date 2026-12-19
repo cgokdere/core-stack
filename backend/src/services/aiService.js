@@ -6,6 +6,8 @@
 
 const { systemPromptFor, buildUserPrompt } = require('./aiPrompts');
 
+const PROVIDER_TIMEOUT_MS = 12000;
+
 const AREA_LABELS = {
   academic: 'Akademik',
   social: 'Sosyal-duygusal',
@@ -21,37 +23,44 @@ function refs(records) {
   return records.map((r) => `[${r.ref}]`).join(' ');
 }
 
-// Deterministic stand-in for a model. It follows the same rules as the prompts:
-// it only restates records, cites them and offers no diagnosis or advice.
-function mockSummary({ role, childName, weekStart, weekEnd, records, stats }) {
+function recordText(text) {
+  return text.replace(/\[(\d+)\]/g, '［$1］');
+}
+
+// Render selected records as facts and attributed observations. Provider prose is never rendered.
+function renderSummary({ role, childName, weekStart, weekEnd, records, stats }, allTasks) {
   const entries = records.filter((r) => r.type === 'entry');
   const events = records.filter((r) => r.type === 'event');
   const tasks = records.filter((r) => r.type === 'task');
+  const taskRefs = refs(allTasks ?? tasks);
   const lines = [];
 
   if (role === 'parent') {
-    lines.push(`${childName} için ${weekStart} – ${weekEnd} haftasının özeti.`);
+    lines.push(`${recordText(childName)} için ${weekStart} – ${weekEnd} haftasının özeti.`);
     lines.push(
-      `Bu hafta ${stats.total} görevden ${stats.done} tanesi tamamlandı (%${stats.rate}). ${tasks.length ? refs(tasks) : ''}`.trim()
+      `Bu hafta ${stats.total} görevden ${stats.done} tanesi tamamlandı (%${stats.rate}). ${taskRefs}`.trim()
     );
     if (events.length) {
-      lines.push(`Programda ${events.length} etkinlik vardı: ${events.map((e) => e.title).join(', ')}. ${refs(events)}`);
+      lines.push(`Öne çıkan etkinlikler: ${events.map((e) => `${recordText(e.title)} [${e.ref}]`).join(', ')}.`);
+    }
+    if (allTasks && tasks.length) {
+      lines.push(`Öne çıkan görevler: ${tasks.map((t) => `${recordText(t.title)} [${t.ref}]`).join(', ')}.`);
     }
     entries.forEach((e) => {
-      lines.push(`${e.author} şunu kaydetti: "${excerpt(e.detail)}" [${e.ref}]`);
+      lines.push(`${recordText(e.author)} şunu kaydetti: "${excerpt(recordText(e.detail))}" [${e.ref}]`);
     });
-    if (!entries.length) lines.push('Bu hafta uzmanlardan yeni girdi yok.');
+    if (!entries.length) lines.push(allTasks ? 'Özete uzman girdisi seçilmedi.' : 'Bu hafta uzmanlardan yeni girdi yok.');
     lines.push('Bu özet bir değerlendirme veya öneri değildir; kararları siz verirsiniz.');
   } else {
-    lines.push(`${childName} – ${weekStart} / ${weekEnd} haftalık kayıt özeti.`);
+    lines.push(`${recordText(childName)} – ${weekStart} / ${weekEnd} haftalık kayıt özeti.`);
     lines.push(
-      `Kayıtlar: ${entries.length} girdi, ${events.length} etkinlik, ${stats.total} görev (tamamlanma %${stats.rate}).`
+      `Kayıtlar: ${entries.length} seçili girdi, ${events.length} seçili etkinlik. Haftalık ${stats.total} görev (tamamlanma %${stats.rate}). ${taskRefs}`.trim()
     );
     Object.entries(AREA_LABELS).forEach(([area, label]) => {
       const inArea = records.filter((r) => r.area === area);
       if (!inArea.length) return;
       const open = inArea.filter((r) => r.type === 'task' && r.status === 'todo');
-      const parts = inArea.map((r) => `${r.title} [${r.ref}]`).join('; ');
+      const parts = inArea.map((r) => `${recordText(r.title)} [${r.ref}]`).join('; ');
       lines.push(`${label}: ${parts}${open.length ? ` — açık görev: ${open.length}` : ''}`);
     });
     lines.push('Bu özet yalnızca kayıtları yeniden düzenler; değerlendirme ve karar uzmana aittir.');
@@ -59,11 +68,16 @@ function mockSummary({ role, childName, weekStart, weekEnd, records, stats }) {
   return lines.join('\n');
 }
 
-async function callGemini(ai, systemPrompt, userPrompt, fetchFn) {
+function mockSummary(input) {
+  return renderSummary(input);
+}
+
+async function callGemini(ai, systemPrompt, userPrompt, fetchFn, signal) {
   if (!ai.geminiApiKey) throw new Error('GEMINI_API_KEY is not set');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${ai.geminiModel}:generateContent`;
   const response = await fetchFn(url, {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.geminiApiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -77,10 +91,11 @@ async function callGemini(ai, systemPrompt, userPrompt, fetchFn) {
   return text.trim();
 }
 
-async function callGithubModels(ai, systemPrompt, userPrompt, fetchFn) {
+async function callGithubModels(ai, systemPrompt, userPrompt, fetchFn, signal) {
   if (!ai.githubToken) throw new Error('GITHUB_TOKEN is not set');
   const response = await fetchFn('https://models.github.ai/inference/chat/completions', {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${ai.githubToken}`,
@@ -104,11 +119,24 @@ async function generateSummary(ai, input, fetchFn = globalThis.fetch) {
   const provider = ai.provider;
   if (provider === 'mock') return mockSummary(input);
 
+  const callProvider = { gemini: callGemini, github: callGithubModels };
+  if (!Object.hasOwn(callProvider, provider)) throw new Error(`Unknown AI provider: ${provider}`);
+
   const systemPrompt = systemPromptFor(input.role);
   const userPrompt = buildUserPrompt(input);
-  if (provider === 'gemini') return callGemini(ai, systemPrompt, userPrompt, fetchFn);
-  if (provider === 'github') return callGithubModels(ai, systemPrompt, userPrompt, fetchFn);
-  throw new Error(`Unknown AI provider: ${provider}`);
+  const signal = AbortSignal.timeout(ai.timeoutMs ?? PROVIDER_TIMEOUT_MS);
+  const answer = await callProvider[provider](ai, systemPrompt, userPrompt, fetchFn, signal);
+  const selectedRefs = JSON.parse(answer);
+  const recordsByRef = new Map(input.records.map((record) => [record.ref, record]));
+  if (
+    !Array.isArray(selectedRefs) || selectedRefs.length === 0 || selectedRefs.length > 6 ||
+    new Set(selectedRefs).size !== selectedRefs.length || selectedRefs.some((ref) => !recordsByRef.has(ref))
+  ) {
+    throw new Error('AI provider returned an invalid set of source references');
+  }
+  const records = selectedRefs.map((ref) => recordsByRef.get(ref));
+  const allTasks = input.records.filter((record) => record.type === 'task');
+  return renderSummary({ ...input, records }, allTasks);
 }
 
 module.exports = { generateSummary, mockSummary };

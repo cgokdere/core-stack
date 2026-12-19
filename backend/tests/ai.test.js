@@ -113,14 +113,18 @@ describe('M8 - role-based AI summary', () => {
     aiFetch.mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ candidates: [{ content: { parts: [{ text: 'Model özeti [1]' }] } }] }),
+      json: async () => ({ candidates: [{ content: { parts: [{ text: '[1]' }] } }] }),
     });
     const res = await request(app)
       .post(summaryUrl(ids.deniz))
       .set(auth(await login(app, 'selin.yildiz@example.com')))
       .send({ week: WEEK.start });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ label: 'AI-generated', provider: 'gemini', summary: 'Model özeti [1]' });
+    expect(res.body).toMatchObject({ label: 'AI-generated', provider: 'gemini' });
+    expect(res.body.summary).toContain('Murat Kaya şunu kaydetti:');
+    expect(res.body.summary).toContain('[1]');
+    expect(res.body.sources.map((source) => source.ref)).toContain(1);
+    expect(res.body.sources.map((source) => source.ref)).not.toContain(2);
 
     const [url, init] = aiFetch.mock.calls[0];
     expect(url).toContain('generateContent');
@@ -131,6 +135,43 @@ describe('M8 - role-based AI summary', () => {
     expect(prompt).toContain('Deniz Yıldız');
     expect(prompt).not.toContain('Ece');
     expect(prompt).not.toContain('example.com');
+  });
+
+  it('answers 502 when an external provider gives a source that is not in the selected week', async () => {
+    const { app, ids, aiFetch } = makeApp({ AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'test-key' });
+    aiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: '[999]' }] } }] }),
+    });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await request(app)
+        .post(summaryUrl(ids.deniz))
+        .set(auth(await login(app, 'selin.yildiz@example.com')))
+        .send({ week: WEEK.start });
+      expect(res.status).toBe(502);
+      expect(res.body).not.toHaveProperty('summary');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('answers 502 when a provider times out and can be called again', async () => {
+    const { app, ids, config, aiFetch } = makeApp({ AI_PROVIDER: 'github', GITHUB_TOKEN: 'test-key' });
+    config.ai.timeoutMs = 15;
+    aiFetch.mockImplementationOnce((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    aiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: '[1]' } }] }) });
+    const token = await login(app, 'selin.yildiz@example.com');
+    const post = () => request(app).post(summaryUrl(ids.deniz)).set(auth(token)).send({ week: WEEK.start });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await post()).status).toBe(502);
+      expect((await post()).status).toBe(200);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
@@ -147,11 +188,11 @@ describe('AI providers', () => {
   it('calls GitHub Models with the bearer token and the specialist prompt', async () => {
     const fetchFn = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ choices: [{ message: { content: ' GitHub özeti ' } }] }),
+      json: async () => ({ choices: [{ message: { content: ' [1] ' } }] }),
     });
     const ai = { provider: 'github', githubToken: 'gh-token', githubModel: 'openai/gpt-4o-mini' };
     const text = await generateSummary(ai, input, fetchFn);
-    expect(text).toBe('GitHub özeti');
+    expect(text).toContain('Akademik: Not [1]');
     const [url, init] = fetchFn.mock.calls[0];
     expect(url).toBe('https://models.github.ai/inference/chat/completions');
     expect(init.headers.Authorization).toBe('Bearer gh-token');
@@ -159,6 +200,17 @@ describe('AI providers', () => {
     expect(sent.model).toBe('openai/gpt-4o-mini');
     expect(sent.messages[0]).toEqual({ role: 'system', content: SPECIALIST_SYSTEM_PROMPT });
   });
+
+  it.each(['[1,1]', '[]', '["1"]', 'Model-generated treatment or decision [1]'])(
+    'does not render an invalid provider response (%s)',
+    async (content) => {
+      const fetchFn = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content } }] }),
+      });
+      await expect(generateSummary({ provider: 'github', githubToken: 'test-key' }, input, fetchFn)).rejects.toThrow();
+    }
+  );
 
   it('fails clearly without credentials, on HTTP errors, on empty answers and for unknown providers', async () => {
     const fetchFn = jest.fn();

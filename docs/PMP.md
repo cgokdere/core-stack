@@ -1,18 +1,18 @@
 # Project Management Plan (PMP)
 
 **Team name:** CoreStack (Group G1, Section-1)  
-**Last updated:** 2026-11-15
+**Last updated:** 2026-12-19
 
 Each section is one Jira epic (PMP-1 … PMP-6); the epic is marked Done when the section is complete. The task list behind the numbers is in [JIRA_PLAN.md](JIRA_PLAN.md). Screenshots are in `docs/img/`.
 
 | Section | Content | Required by | Status |
 |---|---|---|---|
-| PMP-1 | Project, Jira setup, team and roles | Week 6 | Done |
-| PMP-2 | Work packages (epics) and sprint plan | Week 6 | Done |
-| PMP-3 | Progress review: mid-term (v0.1) | Mid-term evaluation (Week 8 / 9) | In progress (status of 2026-11-15) |
-| PMP-4 | Progress review: v0.2 | Week 10 | Not started |
-| PMP-5 | Progress review: final (v1.0) | Final evaluation | Not started |
-| PMP-6 | Retrospective | Final evaluation | Not started |
+| PMP-1 | Project, Jira setup, team and roles | Week 4 | Done |
+| PMP-2 | Work packages (epics) and sprint plan | Week 5 | Done |
+| PMP-3 | Progress review: mid-term (v0.1) | Week 7 | Snapshot recorded on 2026-11-15 |
+| PMP-4 | Progress review: v0.2 | Week 9 | Evidence recorded during final preparation |
+| PMP-5 | Progress review: final (v1.0) | Week 11 | Local verification complete, release checks pending |
+| PMP-6 | Retrospective | Week 12 | Repository-based observations recorded |
 
 ---
 
@@ -59,7 +59,7 @@ The six documentation epics have one task each: PMP-1 (Aytuğ Saygı, Sprint 1),
 
 | Sprint | Weeks | Sprint goal | Ends with |
 |---|---|---|---|
-| Sprint 1 | 4–6 (19 Oct – 8 Nov) | Jira and repository set up, PMP-1 and PMP-2, SRS and SDD first version, database schema and seed, walking skeleton | Walking skeleton (v0.0), Week 6 |
+| Sprint 1 | 4–6 (19 Oct – 8 Nov) | Jira and repository set up, PMP-1 and PMP-2, SRS and SDD first version, database schema and seed, walking skeleton | Walking skeleton (v0.0), Week 5 |
 | Sprint 2 | 7–8 (9 – 22 Nov) | M1–M4 working end to end, first end-to-end test in CI, SRS and SDD final, PMP-3 | Release v0.1, mid-term |
 | Sprint 3 | 9–10 (23 Nov – 6 Dec) | M5–M8, branch coverage at least 40%, end-to-end tests for the 3 critical flows, PMP-4 | Release v0.2, Week 10 |
 | Sprint 4 | 11–13 (7 – 27 Dec) | Stabilise, branch coverage at least 60%, one end-to-end test per M1–M8, PMP-5, PMP-6, final report | Release v1.0, final |
@@ -94,32 +94,31 @@ Each module was developed and committed separately under its own Jira key (CST-2
 
 ## PMP-4. Progress Review: v0.2
 
-**Jira board screenshot:** (to be added in Week 10 as `docs/img/pmp-4-jira-board.png`)
+This review records evidence available in Git and from the release-candidate tests. A Jira board capture from that milestone is unavailable.
 
-| Epic | Planned for this point | Status (Done / In progress / Not started) |
+| Epic | Planned for this point | Evidence |
 |---|---|---|
-| M1 – M4 | End-to-end tests CST-26, CST-31, CST-35, CST-39 | |
-| M5 – M8 | Features (done early), end-to-end tests CST-43, CST-47, CST-50, CST-55 | |
-| All | Branch coverage at least 40%, end-to-end tests for the 3 critical flows, release v0.2 | |
+| M1 – M4 | Browser tests CST-26, CST-31, CST-35, CST-39 | Implementations merged in PR #8. The tests now pass locally in the release candidate. |
+| M5 – M8 | Features and browser tests CST-43, CST-47, CST-50, CST-55 | Implementations merged in PR #8. The tests now pass locally in the release candidate. |
+| All | Branch coverage at least 40%, three critical browser flows, v0.2 release | Earlier CI measured 94.2% on both sides. The candidate covers all three critical flows. No v0.2 tag was found in the repository. |
 
-**Changes to the plan (if any):**
+The first browser tests slipped from the planned milestone. The candidate adds all eight checks in a single suite and a dedicated CI job.
 
 ---
 
 ## PMP-5. Progress Review: Final (v1.0)
 
-**Jira board screenshot:** (to be added at the final evaluation as `docs/img/pmp-5-jira-board.png`)
-
-| Epic | Planned for this point | Status (Done / In progress / Not started) |
+| Epic | Planned for this point | Evidence |
 |---|---|---|
-| M1 – M8 | All Must requirements, one end-to-end test per module, defects found in Sprint 4 closed | |
-| All | Branch coverage at least 60%, release v1.0, final report | |
+| M1 – M8 | One browser test per module and fixes for confirmed defects | Eight passing Chromium flows. Added regressions for invalid event times, stale AI results, invalid sources and provider timeout. The edit timestamp is visible. |
+| All | Branch coverage at least 60%, release v1.0, final report | 93.72% backend branches, 94.24% frontend branches. The [final report](FINAL_REPORT.md) records the test results and remaining release checks. |
 
-**Changes to the plan (if any):**
+The live Gemini test passed for both roles using synthetic data. Before tagging v1.0, confirm the reviewed commit's GitHub Actions run. A final Jira board capture and any existing meeting or peer review records still need to be supplied by the team.
 
 ---
 
 ## PMP-6. Retrospective
 
-- What worked well in using Jira:
-- What we would do differently:
+- The Jira keys consistently associated module commits with their work items. PR #8 and the CI coverage record gave a traceable implementation baseline.
+- The browser tests were tracked individually, but implementation landed before the tests were in CI. Add the first browser flow with the walking skeleton and make the corresponding flow part of each module's merge criteria.
+- Archive each review and meeting record during its sprint so the final handoff can link to the original evidence.

@@ -89,9 +89,11 @@ module.exports = function aiSummaryRoutes(db, config, aiFetch) {
         },
         aiFetch
       );
-      res.json({ ...base, summary, sources });
+      const citedRefs = new Set(Array.from(summary.matchAll(/\[(\d+)\]/g), (match) => Number(match[1])));
+      res.json({ ...base, summary, sources: sources.filter(({ ref }) => citedRefs.has(ref)) });
     } catch (err) {
-      console.error('AI summary failed:', err.message);
+      // Provider parsing errors may contain excerpts of the model output.
+      console.error('AI summary failed:', err.name);
       res.status(502).json({ error: 'AI özeti şu anda üretilemedi. Daha sonra tekrar deneyin.' });
     }
   });

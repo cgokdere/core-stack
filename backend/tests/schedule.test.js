@@ -72,7 +72,12 @@ describe('M3 - weekly schedule', () => {
     expect((await post({ ...valid, title: 'x'.repeat(121) })).status).toBe(400);
     expect((await post({ ...valid, startsAt: '2026-13-40T14:00' })).status).toBe(400);
     expect((await post({ ...valid, startsAt: 'yarın' })).status).toBe(400);
+    expect((await post({ ...valid, startsAt: '2026-10-16T99:00' })).status).toBe(400);
+    expect((await post({ ...valid, startsAt: '2026-10-16T14:60' })).status).toBe(400);
+    expect((await post({ ...valid, endsAt: '2026-10-16T14:00:60' })).status).toBe(400);
     expect((await post({ ...valid, endsAt: '2026-10-16T13:00' })).status).toBe(400);
+    expect((await post({ ...valid, startsAt: '2026-10-16T14:00:00', endsAt: '2026-10-16T14:00' })).status).toBe(201);
+    expect((await post({ ...valid, startsAt: '2026-10-16T14:00:01', endsAt: '2026-10-16T14:00' })).status).toBe(400);
     expect((await post({ ...valid, endsAt: 'later' })).status).toBe(400);
     expect((await post({ ...valid, area: 'music' })).status).toBe(400);
     expect((await post({ ...valid, endsAt: null })).status).toBe(201);

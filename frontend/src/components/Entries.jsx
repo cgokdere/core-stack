@@ -8,6 +8,8 @@ import { Item, Stagger } from './motion.jsx';
 import { NotebookIcon, PencilIcon, PlusIcon } from './icons.jsx';
 import { useToast } from './toast.jsx';
 
+const editTimeFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+
 function EntryForm({ childId, entry, onSaved, onCancel }) {
   const [entryDate, setEntryDate] = useState(entry ? entry.entryDate : todayIso());
   const [title, setTitle] = useState(entry ? entry.title : '');
@@ -115,6 +117,9 @@ export default function Entries({ childId, user }) {
               <p className="muted small">
                 {formatDate(entry.entryDate)} · {entry.authorName}
                 {entry.authorSpecialty ? ` (${SPECIALTY_LABELS[entry.authorSpecialty]})` : ''}
+                {entry.edited && entry.editedAt && (
+                  <> · Son düzenleme <time dateTime={entry.editedAt}>{editTimeFormat.format(new Date(entry.editedAt))}</time></>
+                )}
               </p>
               <p>{entry.body}</p>
               {isSpecialist && entry.authorId === user.id && (
