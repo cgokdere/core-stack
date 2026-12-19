@@ -35,13 +35,14 @@ const entries = [
 ];
 
 describe('Entries (M5)', () => {
-  it('shows entries read-only to the parent, with the edited mark', async () => {
+  it('shows entries read-only to the parent, with the edited mark and time', async () => {
     mockFetch({ 'GET /children/1/entries': { entries } });
     render(<Entries childId={1} user={parentUser} />);
 
     expect(await screen.findByText('Görüşme notu')).toBeInTheDocument();
     expect(screen.getByText('Düzenlendi')).toBeInTheDocument();
     expect(screen.getAllByText('Düzenlendi')).toHaveLength(1);
+    expect(screen.getByText(/Son düzenleme/).querySelector('time')).toHaveAttribute('datetime', entries[0].editedAt);
     expect(screen.queryByRole('form', { name: 'Yeni girdi ekle' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Düzenle:/ })).not.toBeInTheDocument();
   });

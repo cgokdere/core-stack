@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { api } from '../lib/api.js';
 import { formatDate } from '../lib/dates.js';
@@ -9,10 +9,11 @@ import { FlagIcon, ShieldIcon, SparkleIcon, ThumbUpIcon } from './icons.jsx';
 import { useToast } from './toast.jsx';
 
 // Turns "[2]" into a link to the matching source record below the text.
-export function renderWithCitations(text) {
+export function renderWithCitations(text, sources) {
+  const refs = new Set(sources.map((source) => String(source.ref)));
   return text.split(/(\[\d+\])/g).map((part, i) => {
     const match = /^\[(\d+)\]$/.exec(part);
-    if (!match) return <React.Fragment key={i}>{part}</React.Fragment>;
+    if (!match || !refs.has(match[1])) return <React.Fragment key={i}>{part}</React.Fragment>;
     return (
       <a key={i} href={`#source-${match[1]}`} className="citation">
         {part}
@@ -23,20 +24,19 @@ export function renderWithCitations(text) {
 
 // M8 - AI summary of the week. Always labelled, always shows its sources.
 export default function AiSummary({ childId, weekStart }) {
+  return <WeeklySummary key={`${childId}-${weekStart}`} childId={childId} weekStart={weekStart} />;
+}
+
+function WeeklySummary({ childId, weekStart }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const toast = useToast();
 
-  useEffect(() => {
-    setResult(null);
-    setError('');
-    setFeedback(null);
-  }, [childId, weekStart]);
-
   async function generate() {
     setBusy(true);
+    setResult(null);
     setError('');
     setFeedback(null);
     try {
@@ -101,7 +101,7 @@ export default function AiSummary({ childId, weekStart }) {
           <motion.div className="ai-text" data-testid="ai-text" variants={listVariants} initial="hidden" animate="show">
             {result.summary.split('\n').map((line, i) => (
               <motion.p key={i} variants={itemVariants}>
-                {renderWithCitations(line)}
+                {renderWithCitations(line, result.sources)}
               </motion.p>
             ))}
           </motion.div>

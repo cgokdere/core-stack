@@ -128,7 +128,7 @@ Requirement IDs are unchanged from the first version. New requirements were adde
 | FR-M5-02 | The system shall reject an entry whose date, title, body or area is missing or invalid and show an error message naming the invalid field. | Must |
 | FR-M5-03 | The system shall show the parent and linked specialists a child's entries, newest first, with author name, author specialty and entry date. | Must |
 | FR-M5-04 | The system shall allow the author of an entry to edit its date, title, body and area. | Must |
-| FR-M5-05 | The system shall mark an edited entry as "Düzenlendi" and record the time of the last edit. | Must |
+| FR-M5-05 | The system shall mark an edited entry as "Düzenlendi" and display the recorded time of the last edit. | Must |
 | FR-M5-06 | The system shall prevent users from editing entries written by someone else. | Must |
 | FR-M5-07 | The system shall not let the parent or the child write entries, and shall not show entries to the child. | Must |
 
@@ -166,7 +166,7 @@ Requirement IDs are unchanged from the first version. New requirements were adde
 | FR-M8-04 | The system shall label every summary as "AI-generated" and state that the AI does not decide, diagnose or suggest treatment and that the user decides. | Must |
 | FR-M8-05 | The system shall tell the user that there is nothing to summarise when the selected week has no tasks, events or entries, without calling the AI service. | Should |
 | FR-M8-06 | The system shall be able to generate summaries in a mock mode that does not contact any external AI service. | Must |
-| FR-M8-07 | The system shall show an error message when the external AI service fails, and leave the rest of the application usable. | Should |
+| FR-M8-07 | The system shall time out external AI requests after 12 seconds, show a retryable error on timeout or failure, and leave the rest of the application usable. | Should |
 | FR-M8-08 | The system shall allow the parent or specialist to rate a summary as "helpful" or "incorrect" and store the rating with the child, the user, the role and the week. | Should |
 | FR-M8-09 | The system shall cite source records in the summary text by number (for example [2]) and link each citation to the matching record in the source list. | Must |
 | FR-M8-10 | The system shall instruct the AI service to use only the given records, not to invent facts, and never to state a diagnosis, treatment, medication or decision. | Must |
@@ -174,13 +174,11 @@ Requirement IDs are unchanged from the first version. New requirements were adde
 
 ### Implementation status
 
-All requirements above are implemented on `main` (merged 2026-11-15) and covered by backend tests (`backend/tests/`), except:
+The release candidate implements M1–M8 and covers the mandatory flows with API, component and browser tests. The optional requirements below remain outside the current implementation.
 
 | ID | Status |
 |---|---|
-| FR-M5-05 | Partial. The "Düzenlendi" badge is shown and the edit time is stored and returned by the API (`editedAt`), but the screen does not display the edit time yet. |
 | FR-M7-03, FR-M7-04 | Not implemented. Lowered from Should to Could. The overview (FR-M7-06) shows the total number of events only. |
-| FR-M8-07 | Partial. Provider errors return HTTP 502 and the UI shows the message. There is no explicit timeout, so a provider that never answers keeps the request open. |
 
 ---
 
@@ -190,7 +188,7 @@ All requirements above are implemented on `main` (merged 2026-11-15) and covered
 |---|---|---|
 | NFR-01 | Security | Passwords shall be stored only as bcrypt hashes. Every API endpoint except the health check and login shall answer HTTP 401 without a valid session and HTTP 403 for a child the user may not access (the same 403 for a child that does not exist). **Measure:** backend tests for 401 and 403 on every module's routes (`auth.test.js`, and the access tests in each module test file). Met. |
 | NFR-02 | Security / privacy | The repository, seed data and demos shall contain only synthetic personal data (`example.com` addresses). When an external AI service is used, the system shall send it only the selected child's records for the selected week (titles, entry texts, areas, dates, entry author names and the child's name), never e-mail addresses or password hashes. **Measure:** test `sends only the child's records and the role prompt to Gemini` and review of `aiPrompts.js` before each release. Met. |
-| NFR-03 | Reliability | The system shall answer every API error with a JSON body that contains an `error` field and a 4xx/5xx status code. The CI pipeline shall pass before any pull request is merged into `main`. **Measure:** branch coverage at least 40% at v0.2 and at least 60% at v1.0; end-to-end tests for the three critical flows at v0.2. Coverage on 2026-11-15: backend 94.2% branches (83 tests), frontend 94.2% branches (76 tests). End-to-end tests: not yet written. |
+| NFR-03 | Reliability | The system shall answer every API error with a JSON body that contains an `error` field and a 4xx/5xx status code. The CI pipeline shall pass before a pull request is merged into `main`. **Measure:** branch coverage of at least 40% at v0.2 and 60% at v1.0. Playwright covers the three critical flows and each of M1–M8. See the [final report](FINAL_REPORT.md) for measured results. |
 | NFR-04 | Performance | On the seeded data set, measured on a developer laptop, 95% of non-AI API requests shall complete within 500 ms. An AI summary shall complete within 2 s in mock mode and within 15 s with an external provider. **Measure:** not yet measured; planned with the end-to-end tests. |
 | NFR-05 | Usability and compatibility | The user interface shall be in Turkish (`<html lang="tr">`, all labels and messages). Every form field shall have a visible label, and the main screens shall be usable with the keyboard (skip link, tabs and buttons). The backend shall run on Node.js 22 or newer without a separate database server. **Measure:** CI runs on Node.js 22; manual check on current Chrome, Firefox and Safari at 360 px and 1280 px before each release. |
 
@@ -206,7 +204,7 @@ The demo accounts are the synthetic accounts created by `npm run seed`; all use 
 | Flow 2: Assign a task and complete it as the child | FR-M2-06, FR-M4-01 – FR-M4-07 | 1. **Given** a specialist linked to a child **When** the specialist assigns a task with title "10 sayfa oku", area "Akademik" and a due date in the selected week **Then** the task appears in the child's task list with the status "Bekliyor" and the specialist as assigner.<br>2. **Given** the assign form **When** the title or due date is missing or invalid **Then** the system creates no task and shows the error for that field.<br>3. **Given** a specialist who is not linked to the child **When** the specialist tries to assign a task to that child **Then** the API answers 403 and creates no task.<br>4. **Given** a logged-in child with an open task **When** the child presses "Yaptım!" **Then** its status becomes "Tamamlandı", the completion time is recorded, and the parent and linked specialists see the new status and the updated completion rate.<br>5. **Given** a parent or specialist **When** they try to mark a task as done **Then** the screen offers no button and the API answers 403. |
 | Flow 3: View and rate the weekly AI summary | FR-M2-06, FR-M8-01 – FR-M8-11 | 1. **Given** a parent whose child has records in the selected week and the AI service in mock mode **When** the parent presses "Özet oluştur" **Then** the system shows a summary written for the parent, labelled "AI-generated", with numbered citations linked to the list of source records.<br>2. **Given** a linked specialist and the same week **When** the specialist presses "Özet oluştur" **Then** the system shows the specialist version, grouped by area, with its own source list.<br>3. **Given** a week with no tasks, events or entries **When** the user requests a summary **Then** the system shows "Bu hafta için özetlenecek kayıt bulunamadı." and does not call the AI service.<br>4. **Given** an external AI service that returns an error **When** the user requests a summary **Then** the API answers 502, the screen shows an error message and the other tabs keep working.<br>5. **Given** a summary on screen **When** the user presses "Faydalı" or "Hatalı bilgi bildir" **Then** the system stores the rating for that child, user, role and week and shows "Geri bildiriminiz için teşekkürler.".<br>6. **Given** the child or an unlinked specialist **When** they request a summary or send a rating **Then** the API answers 403. |
 
-Each criterion is checked today by backend tests (`auth.test.js`, `tasks.test.js`, `ai.test.js`, `feedback.test.js`) and frontend tests. The browser end-to-end tests for the three flows are planned for v0.2 (CST-26, CST-39, CST-55).
+The critical flows run in Playwright (`e2e/workflows.spec.js`). API and component tests cover additional validation, failure and access cases.
 
 ---
 

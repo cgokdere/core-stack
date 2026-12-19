@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AiSummary, { renderWithCitations } from './AiSummary.jsx';
@@ -55,12 +55,30 @@ describe('AiSummary (M8)', () => {
     expect(screen.queryByText('AI-generated')).not.toBeInTheDocument();
   });
 
-  it('turns [n] references into links and leaves other text alone', () => {
-    const { container } = render(<p>{renderWithCitations('A [1] ve B [12], [x]')}</p>);
+  it('links only references to actual sources', () => {
+    const { container } = render(<p>{renderWithCitations('A [1] ve B [12], [x]', result.sources)}</p>);
     const links = container.querySelectorAll('a');
-    expect(links).toHaveLength(2);
-    expect(links[1]).toHaveAttribute('href', '#source-12');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '#source-1');
     expect(container.textContent).toBe('A [1] ve B [12], [x]');
+  });
+
+  it('keeps a delayed result out of the newly selected week', async () => {
+    let finishEarlierRequest;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { finishEarlierRequest = resolve; }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...result, summary: 'Yeni hafta özeti' })));
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(<AiSummary childId={1} weekStart={WEEK_START} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
+    rerender(<AiSummary childId={1} weekStart="2026-10-19" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
+    expect(await screen.findByText('Yeni hafta özeti')).toBeInTheDocument();
+    await act(async () => {
+      finishEarlierRequest(new Response(JSON.stringify({ ...result, summary: 'Eski hafta özeti' })));
+    });
+    expect(screen.queryByText('Eski hafta özeti')).not.toBeInTheDocument();
+    expect(screen.getByText('Yeni hafta özeti')).toBeInTheDocument();
   });
 
   it('omits the source list when there are no sources', async () => {

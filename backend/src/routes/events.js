@@ -30,7 +30,7 @@ module.exports = function eventRoutes(db) {
       return res.status(400).json({ error: 'Başlangıç zamanı geçersiz.' });
     }
     if (endsAt !== undefined && endsAt !== null && endsAt !== '') {
-      if (!isDateTime(endsAt) || endsAt < startsAt) {
+      if (!isDateTime(endsAt) || Date.parse(`${endsAt}Z`) < Date.parse(`${startsAt}Z`)) {
         return res.status(400).json({ error: 'Bitiş zamanı geçersiz veya başlangıçtan önce.' });
       }
     }
