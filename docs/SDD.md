@@ -45,9 +45,9 @@ flowchart TB
 | Frontend | React 18.3, React Router 7, Vite 5.4 (@vitejs/plugin-react), framer-motion (animations), Geist variable font. Plain CSS in `src/styles.css`. |
 | Backend | Node.js ≥ 22, Express 4.21 (CommonJS). jsonwebtoken 9 (sessions), bcryptjs 3 (password hashes), multer 2 (uploads, memory storage). |
 | Database | SQLite through better-sqlite3 13 (foreign keys on, WAL journal for file databases). Uploaded files on disk in `UPLOAD_DIR`. |
-| AI | `AI_PROVIDER` = `mock` (default), `gemini` (`GEMINI_API_KEY`, `GEMINI_MODEL`, default gemini-2.5-flash) or `github` (`GITHUB_TOKEN`, `GITHUB_MODEL`, default openai/gpt-4o-mini). Calls use the built-in `fetch`. |
-| Testing | Jest 29 + Supertest 7 (backend, in-memory SQLite), Vitest 2 + Testing Library + jsdom (frontend), coverage with Jest and @vitest/coverage-v8. Playwright end-to-end tests are planned (CST-26 and the other end-to-end tasks). |
-| CI | GitHub Actions (`.github/workflows/ci.yml`) on Node.js 22: backend tests with coverage, frontend tests with coverage and the frontend build, on every push to `main` and every pull request. |
+| AI | `AI_PROVIDER` = `mock` (default), `gemini` (`GEMINI_API_KEY`, `GEMINI_MODEL`, default gemini-2.5-flash) or `github` (`GITHUB_TOKEN`, `GITHUB_MODEL`, default openai/gpt-4o-mini). The mock requires no API key. No Claude API key is required. |
+| Testing | Jest 29 + Supertest 7, Vitest 2 + Testing Library + jsdom, and Playwright for M1–M8. Playwright starts Vite and Express with synthetic seed data in an in-memory SQLite database and the mock AI provider. |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) runs backend and frontend coverage, the frontend build and Playwright Chromium on Node.js 22 for pushes to `main` and pull requests. |
 
 There is no Docker or deployment configuration. The application runs in development mode (`npm run dev:backend`, `npm run dev:frontend`).
 
@@ -125,7 +125,7 @@ The tables below give the details per module.
 |---|---|---|
 | `entries` table (author_id, edited, edited_at) | Entries and the edit mark. | FR-M5-01, FR-M5-05 |
 | Entries router | `GET` for parent and specialist, newest first, with author name and specialty. `POST` only for a linked specialist. `PUT /:entryId` only for the author (403 otherwise), sets edited = 1 and edited_at. | FR-M5-01 – FR-M5-07 |
-| `Entries` component | Timeline with area and "Düzenlendi" badges; "Düzenle" only on the user's own entries; the same form is used to add and edit. The edit time is not shown yet (SRS: FR-M5-05 partial). | FR-M5-03 – FR-M5-05 |
+| `Entries` component | Timeline with area, "Düzenlendi" badge and last edit time. Specialists can edit their own entries using the same form used to add entries. | FR-M5-03 – FR-M5-05 |
 
 ### M6 – Documents
 
@@ -149,7 +149,7 @@ The tables below give the details per module.
 |---|---|---|
 | `POST /ai-summary` (`routes/aiSummary.js`) | Parent and specialist only. Collects the week's entries, events and tasks of this child, numbers them `[1]…[n]` and returns `{ label: "AI-generated", role, weekStart, weekEnd, provider, summary, sources }`. With no records it returns a fixed message and no sources without calling the AI. A provider error becomes 502. | FR-M8-01 – FR-M8-05, FR-M8-07, FR-M8-11 |
 | `aiPrompts.js` | Separate system prompts for the parent (plain, warm) and the specialist (concise, by area). Shared rules: Turkish, only the numbered records, cite as [n], no diagnosis, treatment, medication, therapy or decision, under 180 words. The user prompt holds the child's name, the week, the completion rate and the records — no e-mails or hashes. | FR-M8-01, FR-M8-02, FR-M8-10, NFR-02 |
-| `aiService.js` – `generateSummary` | `mock`: deterministic text that follows the same rules and never touches the network. `gemini` / `github`: one HTTP call each; missing credentials, HTTP errors and empty answers throw. | FR-M8-06, FR-M8-07 |
+| `aiService.js` – `generateSummary` | The mock renders the seeded records without a network call. Gemini and GitHub Models receive separate prompts by role and return a JSON array of record numbers. The backend validates the selection, renders the summary from authorised records and returns only cited sources. Invalid replies and requests that reach the 12-second timeout return HTTP 502. | FR-M8-03, FR-M8-06, FR-M8-07, FR-M8-09, FR-M8-10 |
 | `POST /ai-summary/feedback`, `ai_feedback` table | Stores `helpful` or `incorrect` with child, user, role and week start (201). | FR-M8-08 |
 | `AiSummary` component | Notice that the AI does not decide; "Özet oluştur" button; result with "AI-generated" badge, citations linked to the "Dayanak kayıtlar" list, and the two rating buttons (disabled after one rating). The result is cleared when the week or child changes. The "nothing to summarise" answer is shown in the same result card, with the badge and the rating buttons but without a source list. | FR-M8-03, FR-M8-04, FR-M8-08, FR-M8-09 |
 
@@ -390,9 +390,9 @@ sequenceDiagram
         else gemini or github
             AI->>LLM: role system prompt + records (no e-mails, no hashes)
             alt provider answers
-                LLM-->>AI: text
-                AI-->>API: text
-            else error or empty answer
+                LLM-->>AI: JSON array of source numbers
+                AI-->>API: summary rendered from verified records
+            else error, invalid selection or timeout
                 LLM-->>AI: error
                 AI-->>API: throws
                 API-->>SPA: 502 {error}
