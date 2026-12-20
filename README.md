@@ -45,7 +45,7 @@ Open <http://localhost:5173> and sign in with one of the demo accounts above.
 
 ## AI setup
 
-**Claude API key is not required.** Local development and all automated tests use the built-in mock by default and
+Local development and all automated tests use the built-in mock by default and
 require no API key. For a live demo, this project supports the providers in the assignment.
 
 | Provider | Environment variables for the backend |
