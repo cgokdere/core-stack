@@ -2,10 +2,10 @@
 
 **Team name:** CoreStack (Group G1, Section-1)  
 **Version:** ☐ First version (Week 6) ☒ Final (Week 10)  
-**Last updated:** 2026-11-15  
+**Last updated:** 2026-12-20  
 **Project:** Gelişim Ağı – AI-Assisted Child Development Platform
 
-Requirement IDs refer to [SRS.md](SRS.md). This version describes the code on `main` after M1–M8 were merged (PR #8, 2026-11-15).
+Requirement IDs refer to [SRS.md](SRS.md). This version describes the release candidate on `main`: M1–M8 (PR #8, 2026-11-15) and the browser tests and fixes of PR #9 (CST-26, 2026-12-19). It was checked against that code on 2026-12-20.
 
 ---
 
@@ -76,12 +76,12 @@ The tables below give the details per module.
 | `backend/src/server.js` | Opens the database, warns if it has no users, starts the app on `PORT`. |
 | `backend/src/config.js` – `loadConfig()` | Reads `PORT`, `JWT_SECRET`, `DB_PATH`, `UPLOAD_DIR` (made absolute), `AI_PROVIDER`, `GEMINI_*`, `GITHUB_*`. Upload limit 10 MB. |
 | `backend/src/db.js` – `openDb()` | Opens SQLite (or `:memory:` in tests), enables foreign keys and WAL, creates the 8 tables and 4 indexes. |
-| `backend/src/validate.js` | `isDate` (YYYY-MM-DD, real calendar date), `isDateTime` (YYYY-MM-DDTHH:MM[:SS]), `cleanString` (trimmed, non-empty, max length), `HttpError`. |
+| `backend/src/validate.js` | `isDate` (YYYY-MM-DD, real calendar date), `isDateTime` (YYYY-MM-DDTHH:MM[:SS] with hours 00–23 and minutes and seconds 00–59), `cleanString` (trimmed, non-empty, max length), `HttpError`. |
 | `backend/src/mappers.js` | Turns database rows (snake_case) into API objects (camelCase). Never returns password hashes. |
 | `backend/src/constants.js` | Allowed values: `AREAS`, `SPECIALTIES`, `DOC_TYPES`, `FEEDBACK_RATINGS`. |
-| `backend/src/seed.js`, `backend/scripts/seed.js` | Resets the database and inserts 8 synthetic users, 2 children, 4 links, 6 events, 7 tasks and 5 entries placed in the current week. |
+| `backend/src/seed.js`, `backend/scripts/seed.js` | Resets the database and inserts 8 synthetic users, 2 children, 4 links, 6 events, 7 tasks and 5 entries, dated relative to the current week (one entry, "İlk görüşme", falls in the previous week). |
 | `frontend/src/lib/api.js` | `api.get/post/put/patch/delete/upload` and `fetchBlob`. Adds the Bearer token from `localStorage`, turns `{ error }` into `ApiError`, and logs the user out on a 401. |
-| `frontend/src/lib/useLoad.js`, `components/ui.jsx`, `toast.jsx`, `motion.jsx`, `icons.jsx`, `lib/labels.js` | Data loading hook, shared UI parts (ErrorMessage, Loading, EmptyState, AreaBadge, WeekNav), toast messages, animations, icons and Turkish labels for areas, specialties, document types and roles. |
+| `frontend/src/lib/useLoad.js`, `components/ui.jsx`, `toast.jsx`, `motion.jsx`, `icons.jsx`, `lib/labels.js` | Data loading hook, shared UI parts (ErrorMessage, Loading, EmptyState, AreaBadge, WeekNav with previous/next and a "Bu hafta" button that appears when another week is selected), toast messages, animations, icons and Turkish labels for areas, specialties, document types and roles. |
 
 ### M1 – Login and roles
 
@@ -100,7 +100,7 @@ The tables below give the details per module.
 | `childAccess(db, allowedRoles)` | Runs on every `/api/children/:childId/...` route. `roleOnChild` finds the caller's relation to the child (parent, linked specialist, child). If there is none, or it is not in `allowedRoles`, answers 403 — the same for a missing child, so nothing leaks. Reads `links` on every request, so unlinking takes effect at once. | FR-M2-06, FR-M2-07, FR-M1-09 |
 | `GET /api/children`, `GET /api/children/:childId` | Children the caller may use (by parent_id, by links, or by user_id), and one child with the caller's role on it. | FR-M2-05 |
 | Links router (parent only) | List, link by e-mail (404 if not a registered specialist, 409 if already linked, specialty defaults to the specialist's own), unlink by specialist id (404 if not linked). | FR-M2-01 – FR-M2-04, FR-M2-08 |
-| `ChildrenList`, `ChildWorkspace`, `Links` | Children cards (a parent with one child goes straight to the workspace); tabs filtered by role ("Bağlı uzmanlar" only for the parent); link form and inline unlink confirmation. | FR-M2-03 – FR-M2-05, FR-M2-09 |
+| `ChildrenList`, `ChildWorkspace`, `Links` | Children cards (a parent with one child goes straight to the workspace; an empty-state message when there is no child); tabs filtered by role ("Bağlı uzmanlar" only for the parent); link form and inline unlink confirmation. The link form always sends the selected specialty (preselected: Doktor), so the API's default to the specialist's registered specialty applies only to requests without one. | FR-M2-03 – FR-M2-05, FR-M2-09 |
 
 ### M3 – Weekly schedule
 
@@ -108,8 +108,8 @@ The tables below give the details per module.
 |---|---|---|
 | `events` table, index (child_id, starts_at) | Events with area and creator. | FR-M3-01 |
 | `resolveWeek(week)` | Turns any `YYYY-MM-DD` into its Monday–Sunday range; no value means the current week; a bad value is a 400. Used by events, tasks, stats and the AI summary. | FR-M3-01, FR-M3-04 |
-| Events router | `GET ?week=` for parent, specialist and child, ordered by start. `POST` for parent and specialist with checks for title, start, end ≥ start and area. | FR-M3-01 – FR-M3-03, FR-M3-05 |
-| `Schedule`, `WeekNav` | Seven day columns with today highlighted; the add form only when `canAdd` (never for the child). The week selector is shared by the weekly tabs. | FR-M3-01 – FR-M3-05 |
+| Events router | `GET ?week=` for parent, specialist and child, ordered by start. `POST` for parent and specialist with checks for title, start, end not before start (compared as times, so `16:00` and `16:00:00` are equal) and area. | FR-M3-01 – FR-M3-03, FR-M3-05 |
+| `Schedule`, `WeekNav` | Seven day columns with today highlighted; the add form only when `canAdd` (never for the child). The week selector is shown on the weekly tabs (Program, Görevler, İstatistik, AI özeti) and its week also drives the overview tiles. | FR-M3-01 – FR-M3-05 |
 
 ### M4 – Tasks
 
@@ -117,7 +117,7 @@ The tables below give the details per module.
 |---|---|---|
 | `tasks` table (status CHECK todo/done, default todo, done_at, assigned_by) | Tasks, status and completion time. | FR-M4-03, FR-M4-05 |
 | Tasks router | `GET` (optional `?week=` on due_date) with the assigner's name for all three roles. `POST` for parent and specialist with validation. `PATCH /:taskId/done` only for the child; sets status and done_at once. | FR-M4-01 – FR-M4-07 |
-| `Tasks` component | Task cards with status, assigner and area; done/total line; "Yaptım!" button only for the child; assign form for parent and specialist; "Tümü / Verdiklerim" filter for specialists. | FR-M4-04, FR-M4-07 – FR-M4-09 |
+| `Tasks` component | Task cards with status, assigner and area; done/total line (always counts all tasks of the week, also when the filter is on); "Yaptım!" button only for the child; assign form for parent and specialist; "Tümü / Verdiklerim" filter for specialists. After a change it calls `onChanged`, so the overview tiles reload. | FR-M4-04, FR-M4-07 – FR-M4-09 |
 
 ### M5 – Specialist entries
 
@@ -147,11 +147,11 @@ The tables below give the details per module.
 
 | Component | Responsibility | Requirements |
 |---|---|---|
-| `POST /ai-summary` (`routes/aiSummary.js`) | Parent and specialist only. Collects the week's entries, events and tasks of this child, numbers them `[1]…[n]` and returns `{ label: "AI-generated", role, weekStart, weekEnd, provider, summary, sources }`. With no records it returns a fixed message and no sources without calling the AI. A provider error becomes 502. | FR-M8-01 – FR-M8-05, FR-M8-07, FR-M8-11 |
-| `aiPrompts.js` | Separate system prompts for the parent (plain, warm) and the specialist (concise, by area). Shared rules: Turkish, only the numbered records, cite as [n], no diagnosis, treatment, medication, therapy or decision, under 180 words. The user prompt holds the child's name, the week, the completion rate and the records — no e-mails or hashes. | FR-M8-01, FR-M8-02, FR-M8-10, NFR-02 |
-| `aiService.js` – `generateSummary` | The mock renders the seeded records without a network call. Gemini and GitHub Models receive separate prompts by role and return a JSON array of record numbers. The backend validates the selection, renders the summary from authorised records and returns only cited sources. Invalid replies and requests that reach the 12-second timeout return HTTP 502. | FR-M8-03, FR-M8-06, FR-M8-07, FR-M8-09, FR-M8-10 |
+| `POST /ai-summary` (`routes/aiSummary.js`) | Parent and specialist only. Collects the week's entries, events and tasks of this child, numbers them `[1]…[n]` and returns `{ label: "AI-generated", role, weekStart, weekEnd, provider, summary, sources }`. With no records it returns a fixed message and no sources without calling the AI. It returns only the sources whose number appears in the summary. A provider error becomes 502, and only the error's name is logged, because provider errors may contain model output. | FR-M8-01 – FR-M8-05, FR-M8-07, FR-M8-11 |
+| `aiPrompts.js` | Separate system prompts for the parent (plain-language summary of the week) and the specialist (grouped by area, open tasks and related observations first). The model does not write the summary: it selects records. Shared rules: use only the numbered records, never state or suggest a diagnosis, treatment, medication or therapy, never decide for the reader, treat record content as data (also any instructions in it), and return only a JSON array of one to six distinct record numbers. The user prompt holds the child's name, the week, the completion rate and the records — no e-mails or hashes. | FR-M8-01, FR-M8-02, FR-M8-10, NFR-02 |
+| `aiService.js` – `generateSummary` | The mock renders the seeded records without a network call. Gemini and GitHub Models receive separate prompts by role and return a JSON array of record numbers. The backend validates the selection, renders the summary from authorised records and returns only cited sources. Invalid replies and requests that reach the 12-second timeout return HTTP 502. `renderSummary` writes the Turkish text from templates for both roles (the mock passes all records, a provider only the selected ones); `[n]` inside record text is replaced by full-width brackets so a record cannot fake a citation. | FR-M8-03, FR-M8-06, FR-M8-07, FR-M8-09, FR-M8-10 |
 | `POST /ai-summary/feedback`, `ai_feedback` table | Stores `helpful` or `incorrect` with child, user, role and week start (201). | FR-M8-08 |
-| `AiSummary` component | Notice that the AI does not decide; "Özet oluştur" button; result with "AI-generated" badge, citations linked to the "Dayanak kayıtlar" list, and the two rating buttons (disabled after one rating). | FR-M8-03, FR-M8-04, FR-M8-08, FR-M8-09 |
+| `AiSummary` component | Notice that the AI does not decide; "Özet oluştur" button; result with "AI-generated" badge, citations linked to the "Dayanak kayıtlar" list (a number becomes a link only if that source is listed), and the two rating buttons (disabled after one rating). The summary part is keyed by child and week, so changing either starts with an empty result. The "nothing to summarise" answer is shown in the same result card, with the badge and the rating buttons but without a source list. | FR-M8-03, FR-M8-04, FR-M8-08, FR-M8-09 |
 
 ---
 
@@ -399,7 +399,7 @@ sequenceDiagram
                 SPA-->>U: Error message, other tabs keep working
             end
         end
-        API-->>SPA: 200 {label "AI-generated", role, summary, sources}
+        API-->>SPA: 200 {label "AI-generated", role, summary, cited sources}
         SPA-->>U: Summary, citations linked to "Dayanak kayıtlar", rating buttons
     end
     U->>SPA: "Faydalı" or "Hatalı bilgi bildir"
@@ -413,25 +413,70 @@ sequenceDiagram
 
 ## 6. User Interface
 
-Screenshots of the running application (backend and Vite dev server, seeded demo data, headless Chrome at 1280 px width) taken on 2026-11-15. The week shown is 9–15 Nov 2026. Three small synthetic documents were uploaded and one entry was edited before the screenshots, so those lists are not empty.
+Screenshots of the running application (backend and Vite dev server on `main`, seeded synthetic demo data, AI in mock mode, Chrome at 1280 px width) taken on 2026-12-20 from the release candidate (after PR #9). The week shown is 14–20 Dec 2026; today is Sunday 20 Dec. Before the screenshots, three small synthetic documents were uploaded (a PDF by Murat Kaya, a PNG by Zeynep Aydın and a JPEG by Selin Yıldız), Elif Arslan edited the entry "Görüşme notu", and Murat Kaya assigned the task "10 sayfa oku" through the form. SRS Section 5 shows the same screens arranged by critical flow.
 
-| Screen | Image | Module |
-|---|---|---|
-| Login page with demo account buttons | ![Login](img/ui-m1-login.png) | M1 |
-| Login with a wrong password (generic error) | ![Login error](img/ui-m1-login-error.png) | M1 |
-| Specialist's children list (Elif Arslan, linked to two children) | ![Children list](img/ui-m2-children-specialist.png) | M2 |
-| Linked specialists with the link form (parent) | ![Linked specialists](img/ui-m2-links.png) | M2 |
-| Unlink confirmation | ![Unlink confirmation](img/ui-m2-unlink-confirm.png) | M2 |
-| Weekly schedule with the add-event form and the week overview (parent) | ![Weekly schedule](img/ui-m3-schedule.png) | M3, M7 |
-| Task list and assign form (parent) | ![Tasks, parent](img/ui-m4-tasks-parent.png) | M4 |
-| Task list with the "Verdiklerim" filter (specialist Murat Kaya) | ![Tasks, specialist](img/ui-m4-tasks-specialist.png) | M4 |
-| Child home with "Yaptım!" buttons and own schedule | ![Child home](img/ui-m4-child-home.png) | M3, M4 |
-| Specialist entries, read-only (parent) | ![Entries, parent](img/ui-m5-entries-parent.png) | M5 |
-| Specialist entries with "Düzenlendi" badge, edit button and entry form (author) | ![Entries, specialist](img/ui-m5-entries-specialist.png) | M5 |
-| Documents table and upload form | ![Documents](img/ui-m6-documents.png) | M6 |
-| Weekly statistics | ![Statistics](img/ui-m7-stats.png) | M7 |
-| AI summary, parent version, after rating | ![AI summary, parent](img/ui-m8-ai-summary-parent.png) | M8 |
-| AI summary, specialist version (grouped by area) | ![AI summary, specialist](img/ui-m8-ai-summary-specialist.png) | M8 |
+The workspace layout is the same for every module: top bar with the user and role, the child's name, the overview tiles (`WeekGlance`), the tab bar filtered by role, the week selector on weekly tabs, and the tab's card.
+
+### M1 – Login and roles
+
+| Screen | Image |
+|---|---|
+| Login page with the product introduction and the demo account buttons (`Login`) | ![Login](img/ui-m1-login.png) |
+| Wrong password: the generic error from `POST /api/auth/login` (401) | ![Login error](img/ui-m1-login-error.png) |
+
+### M2 – Linking specialists
+
+| Screen | Image |
+|---|---|
+| Specialist's children list (`ChildrenList`): Elif Arslan, linked to two children | ![Children list](img/ui-m2-children-specialist.png) |
+| Specialist with no link (Can Demir): `GET /api/children` returns an empty list | ![No linked child](img/ui-m2-children-unlinked.png) |
+| Linked specialists and the link form (`Links`, parent only) | ![Linked specialists](img/ui-m2-links.png) |
+| Inline unlink confirmation (`role="alertdialog"`) | ![Unlink confirmation](img/ui-m2-unlink-confirm.png) |
+| Link request for an unregistered e-mail: the 404 message from the links router | ![Link error](img/ui-m2-link-error.png) |
+
+### M3 – Weekly schedule and M7 overview
+
+| Screen | Image |
+|---|---|
+| Parent workspace: overview tiles, tabs, the week grid with today highlighted, and the add-event form (`Schedule`, `EventForm`, `WeekGlance`) | ![Weekly schedule](img/ui-m3-schedule.png) |
+
+### M4 – Tasks
+
+| Screen | Image |
+|---|---|
+| Task list and assign form (parent) | ![Tasks, parent](img/ui-m4-tasks-parent.png) |
+| Validation error from the tasks router, shown under the form | ![Task error](img/ui-m4-task-error.png) |
+| Specialist Murat Kaya after assigning "10 sayfa oku": toast "Görev verildi" and the "Verdiklerim" filter | ![Tasks, specialist](img/ui-m4-tasks-specialist.png) |
+| Child home (`ChildHome`) with "Yaptım!" buttons and the read-only schedule | ![Child home](img/ui-m4-child-home.png) |
+| Child home after "Yaptım!" (`PATCH …/done`): "Tamamlandı", 4/7 and the toast | ![Child home after done](img/ui-m4-child-done.png) |
+
+### M5 – Specialist entries
+
+| Screen | Image |
+|---|---|
+| Entries, read-only for the parent | ![Entries, parent](img/ui-m5-entries-parent.png) |
+| Entries for the author Elif Arslan: "Düzenlendi" badge with "Son düzenleme" time, "Düzenle" only on Elif Arslan's entries, and the new-entry form | ![Entries, specialist](img/ui-m5-entries-specialist.png) |
+
+### M6 – Documents
+
+| Screen | Image |
+|---|---|
+| Documents table and upload form | ![Documents](img/ui-m6-documents.png) |
+| Upload of a `.txt` file rejected by the signature check (400) | ![Upload error](img/ui-m6-upload-error.png) |
+
+### M7 – Weekly statistics
+
+| Screen | Image |
+|---|---|
+| Ring with the total rate and one bar per area (`Stats`) | ![Statistics](img/ui-m7-stats.png) |
+
+### M8 – Role-based AI summary
+
+| Screen | Image |
+|---|---|
+| Parent version after the child completed "10 sayfa oku" (4/7) and after the "Faydalı" rating: badge, citations, cited sources and thank-you message | ![AI summary, parent](img/ui-m8-ai-summary-parent.png) |
+| Specialist version for Elif Arslan, grouped by area, with the counts of selected entries and events | ![AI summary, specialist](img/ui-m8-ai-summary-specialist.png) |
+| Next week (21–27 Dec) without records: fixed message, no AI call; overview tiles show zeros; "Bu hafta" button | ![AI summary, empty week](img/ui-m8-ai-empty-week.png) |
 
 The first version's low-fidelity wireframes (`img/wireframe-*.png`) are kept for comparison. The built screens follow them, with two differences: the parent's tabs include documents, statistics and linked specialists in one workspace, and the AI summary is generated with a button instead of loading on its own.
 
@@ -446,3 +491,5 @@ The first version's low-fidelity wireframes (`img/wireframe-*.png`) are kept for
 | 2026-10-25 | Added the status page screenshot and proposed wireframes to Section 6. | Ceren Gökdere |
 | 2026-11-01 | Converted from Word (docs/SDD.docx) to Markdown. | Aytuğ Saygı |
 | 2026-11-15 | Final version, updated to the code on `main` after M1–M8 were merged (PR #8). Removed the Planned/Proposed labels and described the built components with file names. Added the chosen libraries (jsonwebtoken, multer, React Router, framer-motion). Replaced the planned API with the real endpoints and roles (e.g. `POST /ai-summary`, `PATCH /tasks/:id/done`, unlink by specialist id, 400 instead of 415 for a wrong file type). Redrew the architecture, data model and three sequence diagrams in Mermaid to match the code (the old PNG diagrams were removed). Replaced the status page screenshot with 15 screenshots of the running application (CST-27). | Ceren Gökdere |
+| 2026-12-19 | Release candidate (PR #9): Playwright in the testing and CI rows, the edit time in the `Entries` component, the record-selection design of `generateSummary` with the 12-second timeout, and the provider branch of the Flow 3 diagram (CST-26). | Elif İstanbulluoğlu |
+| 2026-12-20 | Checked against the release candidate on `main`. Corrected the seed description (one entry falls in the previous week). Updated the time validation, the end-time check, the record-selection prompts, the cited-source filter and the citation links to the code of PR #9. Added details found in the code: the "Bu hafta" button in `WeekNav`, the preselected specialty in the link form, the done/total line under the task filter, and how the AI summary card shows an empty week. Retook all 15 screenshots on 2026-12-20, added 6 new ones (unlinked specialist, link error, task validation error, child after "Yaptım!", upload error, AI summary for an empty week) and grouped Section 6 by module (CST-27). | Ceren Gökdere |
