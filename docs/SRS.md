@@ -2,7 +2,7 @@
 
 **Team name:** CoreStack (Group G1, Section-1)  
 **Version:** ☐ First version (Week 6) ☒ Final (Week 10)  
-**Last updated:** 2026-12-19  
+**Last updated:** 2026-12-20  
 **Project:** Gelişim Ağı – AI-Assisted Child Development Platform
 
 | Team member | Role |
@@ -189,7 +189,7 @@ The release candidate implements M1–M8 and covers the mandatory flows with API
 | NFR-01 | Security | Passwords shall be stored only as bcrypt hashes. Every API endpoint except the health check and login shall answer HTTP 401 without a valid session and HTTP 403 for a child the user may not access (the same 403 for a child that does not exist). **Measure:** backend tests for 401 and 403 on every module's routes (`auth.test.js`, and the access tests in each module test file). Met. |
 | NFR-02 | Security / privacy | The repository, seed data and demos shall contain only synthetic personal data (`example.com` addresses). When an external AI service is used, the system shall send it only the selected child's records for the selected week (titles, entry texts, areas, dates, entry author names and the child's name), never e-mail addresses or password hashes. **Measure:** test `sends only the child's records and the role prompt to Gemini` and review of `aiPrompts.js` before each release. Met. |
 | NFR-03 | Reliability | The system shall answer every API error with a JSON body that contains an `error` field and a 4xx/5xx status code. The CI pipeline shall pass before a pull request is merged into `main`. **Measure:** branch coverage of at least 40% at v0.2 and 60% at v1.0. Playwright covers the three critical flows and each of M1–M8. See the [final report](FINAL_REPORT.md) for measured results. |
-| NFR-04 | Performance | On the seeded data set, measured on a developer laptop, 95% of non-AI API requests shall complete within 500 ms. An AI summary shall complete within 2 s in mock mode and within 15 s with an external provider. **Measure:** not yet measured; planned with the end-to-end tests. |
+| NFR-04 | Performance | On the seeded data set, measured on a developer laptop, 95% of non-AI API requests shall complete within 500 ms. An AI summary shall complete within 2 s in mock mode and within 15 s with an external provider. **Measure:** not yet measured; the Playwright tests check behaviour, not response times. |
 | NFR-05 | Usability and compatibility | The user interface shall be in Turkish (`<html lang="tr">`, all labels and messages). Every form field shall have a visible label, and the main screens shall be usable with the keyboard (skip link, tabs and buttons). The backend shall run on Node.js 22 or newer without a separate database server. **Measure:** CI runs on Node.js 22; manual check on current Chrome, Firefox and Safari at 360 px and 1280 px before each release. |
 
 ---
@@ -210,7 +210,7 @@ The critical flows run in Playwright (`e2e/workflows.spec.js`). API and componen
 
 ## 5. Screens of the Final Version
 
-Screenshots of the running application on `main`, taken on 2026-12-19 (Chrome, 1280 px wide, seeded synthetic demo data, AI in mock mode). The week shown is 14–20 Dec 2026. Before the screenshots three small synthetic documents were uploaded, Elif Arslan edited one of the entries Elif Arslan wrote, and Murat Kaya assigned the task "10 sayfa oku" through the form (Flow 2). The full list of screens is in SDD Section 6.
+Screenshots of the running release candidate on `main` (after PR #9, CST-26), taken on 2026-12-20 (Chrome, 1280 px wide, seeded synthetic demo data, AI in mock mode). The week shown is 14–20 Dec 2026; today is Sunday 20 Dec. Before the screenshots three small synthetic documents were uploaded, Elif Arslan edited one of the entries Elif Arslan wrote, and Murat Kaya assigned the task "10 sayfa oku" through the form (Flow 2). The full list of screens is in SDD Section 6.
 
 ### 5.1 Flow 1: Log in and open the role's home screen
 
@@ -227,7 +227,7 @@ After login the parent goes straight to the workspace of the parent's only child
 
 ![Specialist's task list after assigning "10 sayfa oku", filtered to own tasks](img/ui-m4-tasks-specialist.png)
 
-**FR-M4-01, FR-M4-03, FR-M4-07 – FR-M4-09.** Murat Kaya has assigned "10 sayfa oku" (area Akademik, due 19 Dec). It is listed as "Bekliyor" with "Murat Kaya verdi", and the toast "Görev verildi" confirms it (criterion 1). The "Verdiklerim (4)" filter shows only the tasks Murat Kaya assigned; the line above the list counts all 7 tasks of the week.
+**FR-M4-01, FR-M4-03, FR-M4-07 – FR-M4-09.** Murat Kaya has assigned "10 sayfa oku" (area Akademik, due 20 Dec). It is listed as "Bekliyor" with "Murat Kaya verdi", and the toast "Görev verildi" confirms it (criterion 1). The "Verdiklerim (4)" filter shows only the tasks Murat Kaya assigned; the line above the list counts all 7 tasks of the week.
 
 | | |
 |---|---|
@@ -242,11 +242,11 @@ After login the parent goes straight to the workspace of the parent's only child
 
 ![AI summary for the parent after rating it](img/ui-m8-ai-summary-parent.png)
 
-**FR-M8-01, FR-M8-03, FR-M8-04, FR-M8-08, FR-M8-09.** Parent version: plain language, "AI-generated" badge, the notice that the AI does not decide, numbered citations that link to "Dayanak kayıtlar", and the stored "Faydalı" rating with "Geri bildiriminiz için teşekkürler." (criteria 1 and 5).
+**FR-M8-01, FR-M8-03, FR-M8-04, FR-M8-08, FR-M8-09.** Parent version, generated after the child completed "10 sayfa oku" (4 of 7 tasks, %57): plain language, "AI-generated" badge, the notice that the AI does not decide, numbered citations that link to "Dayanak kayıtlar", and the stored "Faydalı" rating with "Geri bildiriminiz için teşekkürler." (criteria 1 and 5). The source list contains only the records cited in the text.
 
 ![AI summary for a specialist, grouped by area](img/ui-m8-ai-summary-specialist.png)
 
-**FR-M8-02.** Specialist version for Elif Arslan, grouped by area (Akademik, Sosyal-duygusal, Sağlık, Spor) with the number of open tasks per area (criterion 2).
+**FR-M8-02.** Specialist version for Elif Arslan, grouped by area (Akademik, Sosyal-duygusal, Sağlık, Spor) with the number of open tasks per area and the counts of selected entries and events (criterion 2).
 
 ![AI summary for a week without records](img/ui-m8-ai-empty-week.png)
 
@@ -257,13 +257,13 @@ After login the parent goes straight to the workspace of the parent's only child
 | | |
 |---|---|
 | ![Weekly schedule and overview](img/ui-m3-schedule.png) | ![Weekly statistics](img/ui-m7-stats.png) |
-| **M3, M7: FR-M3-01, FR-M3-02, FR-M7-06.** Parent workspace: overview tiles, tabs, the week with today (Saturday) highlighted, and the add-event form. | **M7: FR-M7-01, FR-M7-02.** Total completion rate and one bar per area, with done/total. |
+| **M3, M7: FR-M3-01, FR-M3-02, FR-M7-06.** Parent workspace: overview tiles, tabs, the week with today (Sunday) highlighted, and the add-event form. | **M7: FR-M7-01, FR-M7-02.** Total completion rate and one bar per area, with done/total. |
 | ![Linked specialists](img/ui-m2-links.png) | ![Unlink confirmation](img/ui-m2-unlink-confirm.png) |
 | **M2: FR-M2-01, FR-M2-03.** Linked specialists with specialty, e-mail and link date, and the link form. | **M2: FR-M2-04.** Unlinking asks for confirmation first. |
 | ![Link error for an unregistered e-mail](img/ui-m2-link-error.png) | ![Specialist entries as read by the parent](img/ui-m5-entries-parent.png) |
 | **M2: FR-M2-08.** An e-mail that is not a registered specialist is rejected with a request to register first. | **M5: FR-M5-03.** The parent reads entries, newest first, with author and specialty, and cannot write or edit. |
 | ![Specialist entries as seen by the author](img/ui-m5-entries-specialist.png) | ![Documents](img/ui-m6-documents.png) |
-| **M5: FR-M5-01, FR-M5-04 – FR-M5-06.** The author Elif Arslan sees "Düzenle" only on entries Elif Arslan wrote; the edited entry has the "Düzenlendi" badge. | **M6: FR-M6-01, FR-M6-04 – FR-M6-06.** Documents with type, uploader, date and size; "Görüntüle" and "İndir". |
+| **M5: FR-M5-01, FR-M5-04 – FR-M5-06.** The author Elif Arslan sees "Düzenle" only on entries Elif Arslan wrote; the edited entry has the "Düzenlendi" badge and "Son düzenleme" with the edit time. | **M6: FR-M6-01, FR-M6-04 – FR-M6-06.** Documents with type, uploader, date and size; "Görüntüle" and "İndir". |
 | ![Upload error for a text file](img/ui-m6-upload-error.png) | |
 | **M6: FR-M6-03, FR-M6-07.** A `.txt` file is rejected: "Yalnızca PDF, JPG veya PNG dosyaları yüklenebilir." | |
 
@@ -313,4 +313,5 @@ flowchart LR
 | 2026-10-25 | Aligned the layout with the instructor's SRS template. Marked every requirement detail not settled by the Jira plan, schema or configuration with † and listed it under Scope, status and assumptions. | Ceren Gökdere |
 | 2026-11-01 | Converted from Word (docs/SRS.docx) to Markdown, as the course guide requires the document as docs/SRS.md. | Aytuğ Saygı |
 | 2026-11-15 | Final version, updated to the code on `main` after M1–M8 were merged (PR #8). Replaced the † assumptions with the decisions the implementation settled and added a role permission table. Reworded requirements to match the built behaviour (specialty default, 8-hour session, content-based file type check, task-based statistics, AI summary on request). Added FR-M1-10, FR-M1-11, FR-M2-08, FR-M2-09, FR-M4-08, FR-M4-09, FR-M5-07, FR-M6-07, FR-M6-08, FR-M7-06, FR-M8-09 – FR-M8-11. Lowered FR-M7-03 and FR-M7-04 to Could (not built). Added an implementation status table, measured coverage in NFR-03, updated the acceptance criteria to the real screen texts, and replaced the use case image with a Mermaid diagram (CST-27). | Ceren Gökdere |
-| 2026-12-19 | Checked again against the final code on `main`. Added Section 5 with 20 screenshots of the running application (taken 2026-12-19) for the three critical flows and the other modules, including the error and empty states named in the acceptance criteria. FR-M3-04 now mentions the "Bu hafta" button. Re-measured the coverage in NFR-03 (unchanged). Renumbered Use Case Diagram to Section 6 and Change Log to Section 7. | Ceren Gökdere |
+| 2026-12-19 | Release candidate (PR #9): FR-M5-05 now requires the edit time on screen, FR-M8-07 the 12-second timeout and a retryable error. Removed both from the implementation status table. NFR-03 and Section 4 refer to the Playwright tests and the final report (CST-26). | Elif İstanbulluoğlu |
+| 2026-12-20 | Checked against the release candidate on `main`. Added Section 5 with 20 screenshots of the running application (taken 2026-12-20) for the three critical flows and the other modules, including the error and empty states named in the acceptance criteria. FR-M3-04 now mentions the "Bu hafta" button. Renumbered Use Case Diagram to Section 6 and Change Log to Section 7 (CST-27). | Ceren Gökdere |
