@@ -3,7 +3,8 @@
 **Course:** SENG 383 Software Project III, Fall 2026  
 **Team:** Core Stack (Group G1, Section 1)  
 **Project:** Gelişim Ağı – AI-Assisted Child Development Platform  
-**Repository:** [github.com/cgokdere/core-stack](https://github.com/cgokdere/core-stack)
+**Repository:** [github.com/cgokdere/core-stack](https://github.com/cgokdere/core-stack)  
+**Demo video:** [youtu.be/d-PLuawlX5I](https://youtu.be/d-PLuawlX5I)
 
 | Team member | GitHub | Role |
 | --- | --- | --- |
